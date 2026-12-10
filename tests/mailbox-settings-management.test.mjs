@@ -183,6 +183,7 @@ test("mailbox-only admins and ordinary users cannot configure other users' mailb
 
 test("owners and shared mailbox grants keep their existing settings permissions", async t => {
 	const f = await fixture(t);
+ assert.equal((await f.patch("sam", "m-sam", { useAllDomains: true })).status, 403);
 	assert.equal((await f.patch("sam", "m-sales", { displayName: "My Sales" })).status, 200);
 	f.sql.exec("INSERT INTO mailbox_access (id,mailbox_id,user_id,permission,created_by_user_id,created_at) VALUES ('grant','m-shared','sam','read_only','primary',1)");
 	assert.equal((await f.read("sam", "m-shared")).status, 200);

@@ -94,6 +94,7 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	if (user.role !== "admin" || !user.isPrimaryAdmin) return NextResponse.json({ error: "Only the primary administrator can manage addresses" }, { status: 404 });
 	const parsed = mailboxAliasBodySchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: "Enter a valid alias username and domain" }, { status: 400 });
@@ -204,6 +205,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	if (user.role !== "admin" || !user.isPrimaryAdmin) return NextResponse.json({ error: "Only the primary administrator can manage addresses" }, { status: 404 });
 	const parsed = updateMailboxAliasSchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: "Invalid alias update" }, { status: 400 });
@@ -256,6 +258,7 @@ export async function DELETE(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	if (user.role !== "admin" || !user.isPrimaryAdmin) return NextResponse.json({ error: "Only the primary administrator can manage addresses" }, { status: 404 });
 	const aliasId = new URL(request.url).searchParams.get("aliasId");
 	if (!aliasId) return NextResponse.json({ error: "Alias is required" }, { status: 400 });
 

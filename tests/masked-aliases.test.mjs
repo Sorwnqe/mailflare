@@ -79,7 +79,7 @@ function setup() {
 		return { rows: query.all(...params) };
 	});
 	globalThis.maskedAliasDb = db;
-	globalThis.maskedAliasUser = { id: "u-owner", role: "admin" };
+	globalThis.maskedAliasUser = { id: "u-owner", isPrimaryAdmin: true, role: "admin" };
 	globalThis.maskedAliasAccess = { canSendAs: true, canSendOnBehalf: true };
 	globalThis.ensuredRoutes = [];
 	globalThis.deletedRoutes = [];

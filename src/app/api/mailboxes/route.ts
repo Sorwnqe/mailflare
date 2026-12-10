@@ -45,6 +45,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	if (user.role !== "admin" || !user.isPrimaryAdmin) return NextResponse.json({ error: "Only the primary administrator can manage addresses" }, { status: 403 });
 	const parsed = mailboxSchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

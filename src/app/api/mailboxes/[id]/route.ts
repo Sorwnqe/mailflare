@@ -58,6 +58,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 
 	const db = getDb(env);
 	const access = await getMailboxSettingsAccess(env, user, id);
+	if (parsed.data.useAllDomains === true && (user.role !== "admin" || !user.isPrimaryAdmin)) return NextResponse.json({ error: "Only the primary administrator can manage addresses" }, { status: 403 });
 	const [existing] = await selectMailboxById(db, id);
 
 	if (!existing || !access?.canManage) {
