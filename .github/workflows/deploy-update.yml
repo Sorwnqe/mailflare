@@ -6,6 +6,10 @@ on:
     - cron: '0 16 * * *'
   workflow_dispatch:
     inputs:
+      target:
+        description: 'Optional upstream release tag or commit from the dashboard'
+        type: string
+        required: false
       dry_run:
         description: 'Validate synchronization without pushing or deploying'
         type: boolean
@@ -37,29 +41,49 @@ jobs:
       - name: Merge upstream while retaining installation changes
         id: upstream
         shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name 'mailflare-update'
           git config user.email 'mailflare-update@users.noreply.github.com'
           git remote add upstream https://github.com/hieunc229/mailflare.git
           git fetch --no-tags upstream main
-          if git merge-base --is-ancestor upstream/main HEAD; then
+          candidate=upstream/main
+          if [[ -n "$TARGET" ]]; then
+            if [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
+              candidate="$TARGET"
+            elif [[ "$TARGET" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              gh api "repos/hieunc229/mailflare/releases/tags/$TARGET" --silent
+              git fetch --no-tags upstream "refs/tags/$TARGET"
+              candidate=$(git rev-parse 'FETCH_HEAD^{commit}')
+            else
+              exit 1
+            fi
+            git merge-base --is-ancestor "$candidate" upstream/main
+          fi
+          if git merge-base --is-ancestor "$candidate" HEAD; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # A conflict stops this job. Never replace the installation tree.
-          if ! git merge --no-commit --no-ff upstream/main; then
+          if ! git merge --no-commit --no-ff "$candidate"; then
             mapfile -t conflicts < <(git diff --name-only --diff-filter=U)
+            (( ${#conflicts[@]} > 0 )) || exit 1
             for file in "${conflicts[@]}"; do
               case "$file" in
-                package.json|package-lock.json|src/lib/backups/export.ts|src/lib/backups/table-groups.ts|src/lib/backups/types.d.ts) ;;
+                .github/workflows/deploy-update.yml|package.json|package-lock.json) ;;
                 *) echo "::error::Manual review required for $file"; exit 1 ;;
               esac
             done
             for file in "${conflicts[@]}"; do
-              git restore --source=upstream/main --staged --worktree -- "$file"
+              git restore --source="$candidate" --staged --worktree -- "$file"
             done
           fi
+          # Keep the fork's deployment policy even on a clean merge.
+          git restore --source=HEAD --staged --worktree -- .github/workflows/deploy-update.yml
+          git diff --cached --quiet -- scripts/deploy-production.mts deploy/cloudflare-backup.jsonc scripts/ensure-security-floor.mjs || exit 1
+          git diff --cached --check -- package.json package-lock.json
           echo 'changed=true' >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4

@@ -11,7 +11,7 @@ import {
 	isImportJobMessage,
 	isInboundQueueMessage,
 	isWebhookRetryMessage,
-	settleFailedInboundMessage,
+	settleInboundFailure,
 	withD1BookmarkCookie,
 	withD1ReadSession,
 } from "./worker-utils";
@@ -22,7 +22,7 @@ import { dailyJobs, frequentJobs, runScheduledJob } from "./src/lib/scheduled/jo
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
 import { createBatchBudget } from "./src/lib/deliverability/ingest";
-import { getUserFromSession } from "./src/lib/auth/session";
+import { getUserAndSessionId } from "./src/lib/auth/session";
 import { getSessionTokenFromRequest } from "./src/lib/realtime/utils";
 import { inboundAttachmentLimitReasonFromRaw } from "./src/lib/email/inbound-attachments";
 import { hasValidSessionMutationOrigin } from "./src/lib/auth/origin";
@@ -61,14 +61,17 @@ export default {
 				return new Response("Invalid origin", { status: 403 });
 			}
 
-			const user = await getUserFromSession(env, getSessionTokenFromRequest(request));
-			if (!user || user.disabled) {
+			const token = getSessionTokenFromRequest(request);
+			const auth = await getUserAndSessionId(env, token);
+			if (!auth || auth.user.disabled || auth.user.deletedAt) {
 				return new Response("Unauthorized", { status: 401 });
 			}
 
+			const { user, sessionId } = auth;
 			const hub = env.REALTIME.getByName(user.id);
 			const hubRequest = new Request("https://mailflare-realtime/connect", request);
 			hubRequest.headers.set("X-Mailflare-Realtime-User", user.id);
+			hubRequest.headers.set("X-Mailflare-Realtime-Session", sessionId);
 			return hub.fetch(hubRequest);
 		}
 
@@ -85,8 +88,8 @@ export default {
 			}
 			// Domain routing rules are resolved here rather than in the queue because reject and
 			// forward can only be actioned on the live ForwardableEmailMessage.
-			const alreadyForwarded = await isForwardedMarkerValid(env, message.headers.get(MAILFLARE_FORWARDED_HEADER));
 			const headerMap = Object.fromEntries(message.headers);
+			const alreadyForwarded = await isForwardedMarkerValid(env, message.headers.get(MAILFLARE_FORWARDED_HEADER), headerMap);
 			const decision = await resolveIncomingMail(env, message.from, message.to, {
 				subject: message.headers.get("subject"),
 				from: message.headers.get("from"),
@@ -161,7 +164,7 @@ export default {
 					attempts: msg.attempts,
 					error: err,
 				});
-				if (isInboundQueueMessage(msg.body)) settleFailedInboundMessage(msg, err);
+				if (isInboundQueueMessage(msg.body)) await settleInboundFailure({ attempts: msg.attempts, body: msg.body, ack: () => msg.ack(), retry: (o) => msg.retry(o) }, env, err);
 				else msg.retry({ delaySeconds: 10 });
 			}
 		}
