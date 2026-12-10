@@ -100,7 +100,7 @@ jobs:
           npm ci
           npm audit --audit-level=critical
           npm run build
-          node --test tests/backup-table-list.test.mjs tests/push-devices-migration.test.mjs
+          node --test tests/backup-table-list.test.mjs tests/push-devices-migration.test.mjs tests/predeploy-backup.test.mjs
           git add package.json package-lock.json
 
       - name: Publish tested update to trigger Cloudflare Builds
