@@ -39,6 +39,6 @@ test('pre-deploy backup works across old schemas and still rejects missing core 
     }
   }
   assert.deepEqual(seen.slice(0,4), [78,91,92,102]);
-  db.exec('DROP TABLE messages');
-  await assert.rejects(snapshot, /no such table: messages/);
+  db.exec('DROP TABLE users');
+  await assert.rejects(snapshot, /no such table: users/);
 });

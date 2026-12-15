@@ -43,6 +43,7 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -50,6 +51,10 @@ jobs:
           git config user.email 'mailflare-update@users.noreply.github.com'
           git remote add upstream https://github.com/hieunc229/mailflare.git
           git fetch --no-tags upstream main
+          if [[ "$DRY_RUN" != true ]]; then
+            git push origin upstream/main:refs/heads/upstream-sync
+          fi
+          git switch -c validated-upstream-candidate
           candidate=upstream/main
           if [[ -n "$TARGET" ]]; then
             if [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
@@ -100,7 +105,7 @@ jobs:
           npm ci
           npm audit --audit-level=critical
           npm run build
-          node --test tests/backup-table-list.test.mjs tests/push-devices-migration.test.mjs tests/predeploy-backup.test.mjs
+          node --test tests/backup-table-list.test.mjs tests/push-devices-migration.test.mjs tests/predeploy-backup.test.mjs tests/install-policy.test.mjs
           git add package.json package-lock.json
 
       - name: Publish tested update to trigger Cloudflare Builds
